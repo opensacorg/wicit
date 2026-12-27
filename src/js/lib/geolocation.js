@@ -11,6 +11,12 @@ const STORAGE_KEY = "position";
 /** How long to wait for a fix before rejecting, in milliseconds. */
 const POSITION_TIMEOUT = 10000;
 
+/**
+ * Maximum age of a browser-cached position to accept on initial lookup, in milliseconds.
+ * Allowing a recent cached fix lets the map recenter immediately after permission is granted.
+ */
+const POSITION_MAX_AGE = 300000;
+
 /** @type {GeolocationPosition | false} In-memory cache of the last known position. */
 let cachedPosition = loadCachedPosition();
 
@@ -103,9 +109,14 @@ export function getPosition(options = {}) {
         } catch {}
       },
       (error) => reject(error),
-      // Without a timeout the prompt can hang indefinitely if the user neither
-      // grants nor denies, leaving callers waiting on a promise that never settles.
-      { timeout: POSITION_TIMEOUT },
+      // Accept a recent browser-cached coarse fix on initial lookup so the map
+      // updates immediately after permission is granted, while `forceUpdate`
+      // requests a fresh fix. Without a timeout the request can hang indefinitely.
+      {
+        enableHighAccuracy: false,
+        maximumAge: options.forceUpdate ? 0 : POSITION_MAX_AGE,
+        timeout: POSITION_TIMEOUT,
+      },
     );
   });
 }

@@ -87,4 +87,55 @@ describe("geolocation service", () => {
 
     await expect(getPosition()).rejects.toBe("Geolocation error.");
   });
+
+  it("passes coarse, browser-cacheable options on initial lookup", async () => {
+    const position = makePosition(12.3456, -78.9012);
+    const getCurrentPosition = vi.fn((success) => success(position));
+    const { getPosition } = await loadService({ getCurrentPosition });
+
+    await expect(getPosition()).resolves.toBe(position);
+    expect(getCurrentPosition).toHaveBeenCalledWith(expect.any(Function), expect.any(Function), {
+      enableHighAccuracy: false,
+      maximumAge: 300000,
+      timeout: 10000,
+    });
+  });
+
+  it("requests a fresh fix and updates the cache when forceUpdate is true", async () => {
+    const initial = makePosition(12.3456, -78.9012);
+    const refreshed = makePosition(23.4567, -89.0123);
+    const getCurrentPosition = vi
+      .fn()
+      .mockImplementationOnce((success) => success(initial))
+      .mockImplementationOnce((success) => success(refreshed));
+    const { getPosition } = await loadService({ getCurrentPosition });
+
+    await expect(getPosition()).resolves.toBe(initial);
+    await expect(getPosition({ forceUpdate: true })).resolves.toBe(refreshed);
+    expect(getCurrentPosition).toHaveBeenNthCalledWith(
+      2,
+      expect.any(Function),
+      expect.any(Function),
+      {
+        enableHighAccuracy: false,
+        maximumAge: 0,
+        timeout: 10000,
+      },
+    );
+    await expect(getPosition()).resolves.toBe(refreshed);
+    expect(getCurrentPosition).toHaveBeenCalledTimes(2);
+  });
+
+  it("sets maximumAge to 0 when forceUpdate is true on an empty cache", async () => {
+    const position = makePosition(34.5678, -90.1234);
+    const getCurrentPosition = vi.fn((success) => success(position));
+    const { getPosition } = await loadService({ getCurrentPosition });
+
+    await expect(getPosition({ forceUpdate: true })).resolves.toBe(position);
+    expect(getCurrentPosition).toHaveBeenCalledWith(expect.any(Function), expect.any(Function), {
+      enableHighAccuracy: false,
+      maximumAge: 0,
+      timeout: 10000,
+    });
+  });
 });
